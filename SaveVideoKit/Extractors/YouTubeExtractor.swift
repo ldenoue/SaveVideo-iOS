@@ -94,14 +94,15 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
     ) async throws -> VideoMetadata {
         let profiles = InnerTubeClientProfile.defaultChain.filter { !excludingClients.contains($0.name) }
         var lastError: ExtractionError?
+        var blocked403Error: ExtractionError?
         var progressiveFallback: VideoMetadata?
 
         for profile in profiles {
             do {
                 let candidate = try await fetch(videoID: id, sourceURL: sourceURL, profile: profile)
                 guard let filtered = await filterAccessibleVariants(in: candidate) else {
-                    lastError = .protectedOrUnavailable(
-                        "The video host blocked direct download (HTTP 403). Some longer or restricted videos require signing in on the site."
+                    blocked403Error = .protectedOrUnavailable(
+                        "The video host blocked direct download for this video (HTTP 403). Some videos require signing in on the site."
                     )
                     continue
                 }
@@ -124,7 +125,7 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
         if let progressiveFallback {
             return progressiveFallback
         }
-        throw lastError ?? .noVideoFound(.youtube)
+        throw blocked403Error ?? lastError ?? .noVideoFound(.youtube)
     }
 
     /// Probes one adaptive video+audio pair and one progressive URL (1-byte Range GET)

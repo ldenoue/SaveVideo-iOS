@@ -104,8 +104,8 @@ public final class ShareExtensionModel {
 
     public func saveVideo() {
         guard let metadata, let item = currentItem, let variant = selectedVariant else { return }
-        cleanupTempMedia()
         activeTask?.cancel()
+        SaveService.eraseAllTemporaryDownloads()
         let initialPhase: DownloadProgress.Phase = variant.requiresMuxing
             ? .downloadingVideoAndAudio
             : .downloadingVideo
@@ -115,7 +115,7 @@ public final class ShareExtensionModel {
         activeTask = Task { [weak self] in
             guard let model = self else { return }
             do {
-                let downloaded = try await SaveService.downloadToTemporaryFile(
+                let downloaded = try await SaveService.downloadAndSaveToLibrary(
                     metadata: metadata,
                     item: item,
                     variant: variant,
@@ -126,7 +126,6 @@ public final class ShareExtensionModel {
                     }
                 }
                 guard !Task.isCancelled else {
-                    downloaded.eraseFromDisk()
                     return
                 }
                 model.currentTempMedia = downloaded
@@ -141,7 +140,7 @@ public final class ShareExtensionModel {
 
     public func cancelDownload() {
         activeTask?.cancel()
-        cleanupTempMedia()
+        SaveService.eraseAllTemporaryDownloads()
         if let metadata {
             phase = .ready(metadata)
         }
@@ -149,7 +148,6 @@ public final class ShareExtensionModel {
 
     public func cleanupTempMedia() {
         activeTask?.cancel()
-        currentTempMedia?.eraseFromDisk()
         currentTempMedia = nil
         SaveService.eraseAllTemporaryDownloads()
     }

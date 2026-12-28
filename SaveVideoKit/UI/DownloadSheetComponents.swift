@@ -125,7 +125,7 @@ public struct SaveVideoPrimaryButton: View {
             .font(.headline)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-            .foregroundStyle(.white)
+            .foregroundStyle(buttonForeground)
             .background(
                 buttonBackground,
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -151,11 +151,18 @@ public struct SaveVideoPrimaryButton: View {
         }
     }
 
+    private var buttonForeground: Color {
+        if isDownloading || isEnabled {
+            return .white
+        }
+        return Color(.secondaryLabel)
+    }
+
     private var buttonBackground: Color {
         if isDownloading {
             return Color.accentColor.opacity(0.85)
         }
-        return isEnabled ? Color.accentColor : Color.secondary.opacity(0.4)
+        return isEnabled ? Color.accentColor : Color(.tertiarySystemFill)
     }
 }
 

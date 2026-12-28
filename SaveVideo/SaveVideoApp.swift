@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct SaveVideoApp: App {
     @State private var handoffURL: URL?
+    @State private var libraryRefreshToken = UUID()
 
     init() {
         SaveService.eraseAllTemporaryDownloads()
@@ -11,17 +12,18 @@ struct SaveVideoApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(refreshToken: libraryRefreshToken)
                 .onOpenURL { url in
                     handleIncomingURL(url)
                 }
                 .sheet(isPresented: Binding(
                     get: { handoffURL != nil },
-                    set: { if !$0 { handoffURL = nil } }
+                    set: { if !$0 { handoffURL = nil; libraryRefreshToken = UUID() } }
                 )) {
                     if let url = handoffURL {
                         DownloadModalView(sourceURL: url) { _ in
                             handoffURL = nil
+                            libraryRefreshToken = UUID()
                         }
                     }
                 }

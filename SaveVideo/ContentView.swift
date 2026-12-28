@@ -3,51 +3,104 @@ import SwiftUI
 import UIKit
 
 struct ContentView: View {
+    var refreshToken: UUID = UUID()
+
+    @Environment(\.scenePhase) private var scenePhase
+
     @State private var urlInput = ""
     @State private var validationError: String?
     @State private var activeSourceURL: URL?
+    @State private var savedVideos: [SavedVideoRecord] = []
+    @State private var previewingRecord: SavedVideoRecord?
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    pasteCard
-
-                    shareExtensionCard
-
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "trash.slash")
-                            .foregroundStyle(.secondary)
-                        Text("Videos are downloaded temporarily for sharing and automatically erased when you close the sheet.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 8)
+            List {
+                Section {
+                    pasteSectionContent
                 }
-                .padding(20)
+
+                if !savedVideos.isEmpty {
+                    Section {
+                        ForEach(savedVideos) { record in
+                            SavedVideoRow(record: record) {
+                                previewingRecord = record
+                            }
+                        }
+                        .onDelete(perform: deleteVideos)
+                    } header: {
+                        Text("Saved Videos")
+                    }
+                }
+
+                Section {
+                    shareExtensionContent
+                }
             }
-            .background(Color(.systemGroupedBackground))
+            .listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.interactively)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
+            .onAppear {
+                reloadSavedVideos()
+            }
+            .onChange(of: refreshToken) { _, _ in
+                reloadSavedVideos()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    reloadSavedVideos()
+                }
+            }
             .sheet(isPresented: Binding(
                 get: { activeSourceURL != nil },
-                set: { if !$0 { activeSourceURL = nil } }
+                set: { if !$0 { activeSourceURL = nil; reloadSavedVideos() } }
             )) {
                 if let url = activeSourceURL {
                     DownloadModalView(sourceURL: url) { _ in
                         urlInput = ""
                         activeSourceURL = nil
+                        reloadSavedVideos()
                     }
+                }
+            }
+            .sheet(item: $previewingRecord) { record in
+                if let fileURL = record.localFileURL {
+                    SavedRecordDetailSheet(
+                        record: record,
+                        fileURL: fileURL,
+                        onDelete: {
+                            deleteVideo(record)
+                            previewingRecord = nil
+                        }
+                    )
                 }
             }
         }
     }
 
-    private var pasteCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Paste a Video Link")
-                .font(.headline)
+    private func reloadSavedVideos() {
+        let records = SharedStore.shared.loadHistory()
+        savedVideos = records.filter { $0.localFileURL != nil }
+    }
 
+    private func deleteVideos(at offsets: IndexSet) {
+        for index in offsets {
+            let record = savedVideos[index]
+            SharedStore.shared.removeHistoryRecord(id: record.id, deleteLocalFiles: true)
+        }
+        savedVideos.remove(atOffsets: offsets)
+    }
+
+    private func deleteVideo(_ record: SavedVideoRecord) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            SharedStore.shared.removeHistoryRecord(id: record.id, deleteLocalFiles: true)
+            savedVideos.removeAll { $0.id == record.id }
+        }
+    }
+
+    private var pasteSectionContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Image(systemName: "link")
                     .foregroundStyle(.secondary)
@@ -103,13 +156,11 @@ struct ContentView: View {
                 submitLink()
             }
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.vertical, 6)
     }
 
-    private var shareExtensionCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private var shareExtensionContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
             Text("You can also use our Share Extension")
                 .font(.headline)
 
@@ -117,13 +168,8 @@ struct ContentView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-
-            ShareMenuGuideIllustrations()
-                .padding(.top, 2)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.vertical, 6)
     }
 
     private func submitLink() {
@@ -137,140 +183,118 @@ struct ContentView: View {
     }
 }
 
-private struct ShareMenuGuideIllustrations: View {
-    var body: some View {
-        VStack(spacing: 12) {
-            // Visual 1: Scroll the Share Sheet row and tap "More"
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                    Text("Scroll the Share menu & tap More")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
-                }
+private struct SavedVideoRow: View {
+    let record: SavedVideoRecord
+    let onOpen: () -> Void
 
-                VStack(spacing: 10) {
-                    Capsule()
-                        .fill(Color.secondary.opacity(0.35))
-                        .frame(width: 34, height: 4)
-
-                    HStack(spacing: 14) {
-                        mockAppTile(symbol: "message.fill", color: .green, label: "Messages")
-                        mockAppTile(symbol: "envelope.fill", color: .blue, label: "Mail")
-                        mockAppTile(symbol: "note.text", color: .orange, label: "Notes")
-
-                        VStack(spacing: 5) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color(.tertiarySystemFill))
-                                    .frame(width: 46, height: 46)
-                                Image(systemName: "ellipsis")
-                                    .font(.headline.weight(.bold))
-                                    .foregroundStyle(.primary)
-                            }
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                    .stroke(Color.accentColor, lineWidth: 2.2)
-                                    .padding(-3)
-                            )
-                            Text("More")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(Color.accentColor)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
-                }
-                .padding(12)
-                .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.secondary.opacity(0.16), lineWidth: 1)
-                )
-            }
-
-            // Visual 2: Tap Edit and add SaveVideo to Favorites
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: "star.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.orange)
-                    Text("Tap Edit, then + to pin SaveVideo")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
-                }
-
-                VStack(spacing: 8) {
-                    HStack {
-                        Text("Apps")
-                            .font(.caption.weight(.bold))
-                        Spacer()
-                        Text("Edit")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Color.accentColor)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.accentColor.opacity(0.14), in: Capsule())
-                    }
-
-                    Divider()
-
-                    HStack(spacing: 10) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(.green)
-
-                        Image("HeroIcon")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 30, height: 30)
-                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-
-                        Text("SaveVideo")
-                            .font(.subheadline.weight(.semibold))
-
-                        Spacer()
-
-                        Capsule()
-                            .fill(Color.green)
-                            .frame(width: 36, height: 22)
-                            .overlay(alignment: .trailing) {
-                                Circle()
-                                    .fill(.white)
-                                    .frame(width: 18, height: 18)
-                                    .padding(2)
-                            }
-                    }
-                    .padding(.vertical, 4)
-                    .padding(.horizontal, 8)
-                    .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .padding(12)
-                .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.secondary.opacity(0.16), lineWidth: 1)
-                )
-            }
-        }
+    private var isAudioOnly: Bool {
+        record.localFileURL?.pathExtension.lowercased() == "m4a"
     }
 
-    private func mockAppTile(symbol: String, color: Color, label: String) -> some View {
-        VStack(spacing: 5) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(color.gradient)
-                    .frame(width: 46, height: 46)
-                Image(systemName: symbol)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 12) {
+                thumbnailView
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(record.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    Text(metaSubtitle)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(label)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
         }
-        .opacity(0.7)
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var thumbnailView: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if let thumbURL = record.localThumbnailURL,
+               let uiImage = UIImage(contentsOfFile: thumbURL.path) {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 76, height: 52)
+                    .clipped()
+            } else {
+                ZStack {
+                    Color(.systemFill)
+                    Image(systemName: isAudioOnly ? "waveform" : "play.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(width: 76, height: 52)
+            }
+
+            if let duration = record.formattedDuration {
+                Text(duration)
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .padding(4)
+            }
+        }
+        .frame(width: 76, height: 52)
+        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+    }
+
+    private var metaSubtitle: String {
+        "\(record.resolutionLabel) • \(record.formattedFileSize)"
+    }
+}
+
+private struct SavedRecordDetailSheet: View {
+    let record: SavedVideoRecord
+    let fileURL: URL
+    let onDelete: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    private var media: DownloadedTempMedia {
+        DownloadedTempMedia(
+            fileURL: fileURL,
+            tempDirectoryURL: fileURL,
+            record: record,
+            isAudioOnly: fileURL.pathExtension.lowercased() == "m4a"
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                SavedVideoPreviewScreen(media: media)
+                    .padding(16)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Saved")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .destructive) {
+                        onDelete()
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .accessibilityLabel("Delete Video")
+                }
+            }
+        }
     }
 }

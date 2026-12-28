@@ -267,6 +267,63 @@ final class ExtractorParsingTests: XCTestCase {
         XCTAssertEqual(muxed.audioURL?.absoluteString, "https://rr1.googlevideo.com/videoplayback?itag=140&lang=en")
     }
 
+    func testNormalizeFragmentedMP4HeaderZerosMoovDurationOnlyWhenMvexPresent() throws {
+        func makeBox(_ type: String, payload: [UInt8]) -> [UInt8] {
+            let total = UInt32(8 + payload.count)
+            let sizeBytes: [UInt8] = [
+                UInt8((total >> 24) & 0xff),
+                UInt8((total >> 16) & 0xff),
+                UInt8((total >> 8) & 0xff),
+                UInt8(total & 0xff)
+            ]
+            return sizeBytes + Array(type.utf8) + payload
+        }
+
+        // Version-0 mvhd box (32 bytes payload: version+flags(4), ctime(4), mtime(4), timescale(4), duration(4), rest(12))
+        var mvhdPayload = [UInt8](repeating: 0, count: 32)
+        mvhdPayload[15] = 1 // timescale = 1
+        mvhdPayload[19] = 42 // duration = 42
+        let mvhd = makeBox("mvhd", payload: mvhdPayload)
+        let mvex = makeBox("mvex", payload: [UInt8](repeating: 0, count: 8))
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SaveVideoMuxHeaderTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // 1. Fragmented MP4 (has mvex): mvhd duration should be zeroed
+        let fragFile = tempDir.appendingPathComponent("frag.mp4")
+        let fragData = Data(makeBox("moov", payload: mvhd + mvex))
+        try fragData.write(to: fragFile)
+        MediaMuxer.normalizeFragmentedMP4HeaderIfNeeded(at: fragFile)
+        let patchedFrag = [UInt8](try Data(contentsOf: fragFile))
+        // moov(8) + mvhd header(8) + version/flags(4) + ctime(4) + mtime(4) + timescale(4) = offset 32..35
+        XCTAssertEqual(Array(patchedFrag[32..<36]), [0, 0, 0, 0])
+
+        // 2. Regular MP4 (no mvex): mvhd duration must remain untouched
+        let regularFile = tempDir.appendingPathComponent("regular.mp4")
+        let regularData = Data(makeBox("moov", payload: mvhd))
+        try regularData.write(to: regularFile)
+        MediaMuxer.normalizeFragmentedMP4HeaderIfNeeded(at: regularFile)
+        let untouched = [UInt8](try Data(contentsOf: regularFile))
+        XCTAssertEqual(Array(untouched[32..<36]), [0, 0, 0, 42])
+    }
+
+    func testChunkedRangeDownloadHelpers() {
+        XCTAssertTrue(VideoDownloader.shouldUseChunkedRangeDownload(
+            for: URL(string: "https://rr1---sn-abc.googlevideo.com/videoplayback?itag=136")!
+        ))
+        XCTAssertFalse(VideoDownloader.shouldUseChunkedRangeDownload(
+            for: URL(string: "https://video.twimg.com/ext_tw_video/1/pu/vid/1280x720/clip.mp4")!
+        ))
+        XCTAssertEqual(
+            VideoDownloader.parseTotalLength(fromContentRange: "bytes 0-9437183/26455880"),
+            26_455_880
+        )
+        XCTAssertNil(VideoDownloader.parseTotalLength(fromContentRange: "bytes 0-100/*"))
+        XCTAssertNil(VideoDownloader.parseTotalLength(fromContentRange: nil))
+    }
+
     func testQualityPresetSelection() {
         let v1080 = VideoVariant(id: "1080", label: "1080p", width: 1920, height: 1080, kind: .adaptiveMuxed, videoURL: URL(string: "https://example.com/1080.mp4")!, audioURL: URL(string: "https://example.com/a.m4a")!)
         let v720 = VideoVariant(id: "720", label: "720p", width: 1280, height: 720, kind: .progressive, videoURL: URL(string: "https://example.com/720.mp4")!)

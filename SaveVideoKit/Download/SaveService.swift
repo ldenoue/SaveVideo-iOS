@@ -1,5 +1,7 @@
+import AVFoundation
 import Foundation
 import Photos
+import UIKit
 
 public struct SaveResult: Sendable {
     public let record: SavedVideoRecord
@@ -30,6 +32,80 @@ public struct DownloadedTempMedia: Equatable, Sendable {
 }
 
 public enum SaveService {
+    /// Downloads (and muxes if needed) and persists the finished media into the shared App Group library
+    /// so it appears in the main SaveVideo app, while erasing temporary intermediate files immediately.
+    public static func downloadAndSaveToLibrary(
+        metadata: VideoMetadata,
+        item: VideoMediaItem,
+        variant: VideoVariant,
+        downloader: VideoDownloader = .shared,
+        store: SharedStore = .shared,
+        onProgress: @escaping @Sendable (DownloadProgress) -> Void
+    ) async throws -> DownloadedTempMedia {
+        let tempMedia = try await downloadToTemporaryFile(
+            metadata: metadata,
+            item: item,
+            variant: variant,
+            downloader: downloader,
+            store: store,
+            onProgress: onProgress
+        )
+
+        defer {
+            tempMedia.eraseFromDisk()
+        }
+
+        let ext = variant.fileExtension
+        let cleanName = sanitizedFileName(
+            title: metadata.title,
+            platform: metadata.platform,
+            ext: ext
+        )
+        let targetURL = uniqueFileURL(
+            in: AppGroupConfig.downloadsDirectoryURL,
+            baseName: cleanName,
+            ext: ext
+        )
+
+        do {
+            try moveOrCopyItem(from: tempMedia.fileURL, to: targetURL)
+        } catch {
+            throw ExtractionError.fileSaveFailed(error.localizedDescription)
+        }
+
+        var localThumbName = await cacheThumbnail(from: item.thumbnailURL ?? metadata.thumbnailURL)
+        if localThumbName == nil && variant.kind != .audioOnly {
+            localThumbName = await generateVideoThumbnail(for: targetURL)
+        }
+
+        let fileSize = (try? FileManager.default.attributesOfItem(atPath: targetURL.path)[.size] as? Int64)
+            ?? tempMedia.record.fileSizeBytes
+
+        let persistedRecord = SavedVideoRecord(
+            platform: metadata.platform,
+            sourceURL: metadata.sourceURL,
+            title: metadata.title,
+            author: metadata.displayAuthor,
+            thumbnailURL: item.thumbnailURL ?? metadata.thumbnailURL,
+            duration: item.duration ?? metadata.duration,
+            resolutionLabel: variant.resolutionText,
+            fileSizeBytes: fileSize,
+            destination: .files,
+            localFileName: targetURL.lastPathComponent,
+            localThumbnailName: localThumbName,
+            photosLocalIdentifier: nil
+        )
+
+        store.addHistoryRecord(persistedRecord)
+
+        return DownloadedTempMedia(
+            fileURL: targetURL,
+            tempDirectoryURL: targetURL,
+            record: persistedRecord,
+            isAudioOnly: variant.kind == .audioOnly
+        )
+    }
+
     /// Downloads (and muxes if needed) into a temporary directory for immediate preview & sharing.
     /// Automatically retries with an alternate client profile if a stream returns HTTP 403.
     /// Call `DownloadedTempMedia.eraseFromDisk()` when the user dismisses the Saved screen.
@@ -379,6 +455,38 @@ public enum SaveService {
             audioURL: downloadedAudio,
             outputURL: outputURL
         )
+    }
+
+    private static func moveOrCopyItem(from sourceURL: URL, to destinationURL: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fm.fileExists(atPath: destinationURL.path) {
+            try fm.removeItem(at: destinationURL)
+        }
+        do {
+            try fm.moveItem(at: sourceURL, to: destinationURL)
+        } catch {
+            try fm.copyItem(at: sourceURL, to: destinationURL)
+            try? fm.removeItem(at: sourceURL)
+        }
+    }
+
+    private static func generateVideoThumbnail(for videoURL: URL) async -> String? {
+        let asset = AVURLAsset(url: videoURL)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 480, height: 480)
+        do {
+            let (cgImage, _) = try await generator.image(at: CMTime(seconds: 0.5, preferredTimescale: 600))
+            let uiImage = UIImage(cgImage: cgImage)
+            guard let jpegData = uiImage.jpegData(compressionQuality: 0.78) else { return nil }
+            let fileName = "\(UUID().uuidString).jpg"
+            let target = AppGroupConfig.thumbnailsDirectoryURL.appendingPathComponent(fileName)
+            try jpegData.write(to: target, options: .atomic)
+            return fileName
+        } catch {
+            return nil
+        }
     }
 
     private static func uniqueFileURL(in directory: URL, baseName: String, ext: String) -> URL {

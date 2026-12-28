@@ -114,7 +114,7 @@ struct DownloadModalView: View {
                     Button("Close") {
                         let completedRecord = savedMedia?.record
                         downloadTask?.cancel()
-                        cleanupTempFile()
+                        SaveService.eraseAllTemporaryDownloads()
                         if let completedRecord {
                             onCompleted(completedRecord)
                         } else {
@@ -128,14 +128,9 @@ struct DownloadModalView: View {
             }
             .onDisappear {
                 downloadTask?.cancel()
-                cleanupTempFile()
+                SaveService.eraseAllTemporaryDownloads()
             }
         }
-    }
-
-    private func cleanupTempFile() {
-        savedMedia?.eraseFromDisk()
-        savedMedia = nil
     }
 
     private func loadMetadata() async {
@@ -165,7 +160,7 @@ struct DownloadModalView: View {
 
     private func startDownload(metadata: VideoMetadata) {
         guard let item = currentItem, let variant = selectedVariant else { return }
-        cleanupTempFile()
+        SaveService.eraseAllTemporaryDownloads()
         isDownloading = true
         errorMessage = nil
         progress = DownloadProgress(
@@ -176,7 +171,7 @@ struct DownloadModalView: View {
 
         downloadTask = Task {
             do {
-                let downloaded = try await SaveService.downloadToTemporaryFile(
+                let downloaded = try await SaveService.downloadAndSaveToLibrary(
                     metadata: metadata,
                     item: item,
                     variant: variant
