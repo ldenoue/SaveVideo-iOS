@@ -1,0 +1,260 @@
+import XCTest
+@testable import SaveVideoKit
+
+final class ExtractorParsingTests: XCTestCase {
+    func testParsesFxTwitterResponseWithMultipleVariants() throws {
+        let json = """
+        {
+          "code": 200,
+          "message": "OK",
+          "tweet": {
+            "id": "1840001234567890123",
+            "url": "https://x.com/nasa/status/1840001234567890123",
+            "text": "Rocket launch footage https://t.co/abcd1234",
+            "author": {
+              "name": "NASA",
+              "screen_name": "NASA"
+            },
+            "media": {
+              "videos": [
+                {
+                  "id": "vid1",
+                  "url": "https://video.twimg.com/ext_tw_video/1/pu/vid/avc1/1280x720/high.mp4",
+                  "thumbnail_url": "https://pbs.twimg.com/ext_tw_video_thumb/1/img/thumb.jpg",
+                  "duration": 42.5,
+                  "width": 1280,
+                  "height": 720,
+                  "type": "video",
+                  "formats": [
+                    {
+                      "url": "https://video.twimg.com/ext_tw_video/1/pu/pl/master.m3u8",
+                      "container": "m3u8",
+                      "mime_type": "application/x-mpegURL"
+                    },
+                    {
+                      "url": "https://video.twimg.com/ext_tw_video/1/pu/vid/avc1/640x360/low.mp4",
+                      "bitrate": 832000,
+                      "container": "mp4",
+                      "mime_type": "video/mp4"
+                    },
+                    {
+                      "url": "https://video.twimg.com/ext_tw_video/1/pu/vid/avc1/1280x720/high.mp4",
+                      "bitrate": 2176000,
+                      "container": "mp4",
+                      "mime_type": "video/mp4"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+        """
+
+        let meta = try XExtractor.parseFxTwitterResponse(
+            Data(json.utf8),
+            sourceURL: URL(string: "https://x.com/i/status/1840001234567890123")!
+        )
+
+        XCTAssertEqual(meta.platform, .x)
+        XCTAssertEqual(meta.title, "Rocket launch footage")
+        XCTAssertEqual(meta.authorHandle, "NASA")
+        XCTAssertEqual(meta.items.count, 1)
+        XCTAssertEqual(meta.items[0].variants.count, 2)
+        XCTAssertEqual(meta.items[0].variants[0].height, 720)
+        XCTAssertEqual(meta.items[0].variants[1].height, 360)
+    }
+
+    func testParsesSyndicationResponse() throws {
+        let json = """
+        {
+          "id_str": "1840001234567890123",
+          "text": "Syndication test clip https://t.co/xyz",
+          "user": { "name": "Test User", "screen_name": "testuser" },
+          "mediaDetails": [
+            {
+              "id_str": "media1",
+              "type": "video",
+              "media_url_https": "https://pbs.twimg.com/thumb.jpg",
+              "originalInfo": { "width": 1920, "height": 1080 },
+              "videoInfo": {
+                "duration_millis": 15000,
+                "variants": [
+                  { "content_type": "application/x-mpegURL", "url": "https://video.twimg.com/pl.m3u8" },
+                  { "bitrate": 2176000, "content_type": "video/mp4", "url": "https://video.twimg.com/vid/1280x720/clip.mp4" },
+                  { "bitrate": 632000, "content_type": "video/mp4", "url": "https://video.twimg.com/vid/640x360/clip.mp4" }
+                ]
+              }
+            }
+          ]
+        }
+        """
+
+        let meta = try XExtractor.parseSyndicationResponse(
+            Data(json.utf8),
+            sourceURL: URL(string: "https://x.com/i/status/1840001234567890123")!
+        )
+
+        XCTAssertEqual(meta.title, "Syndication test clip")
+        XCTAssertEqual(meta.items.count, 1)
+        XCTAssertEqual(meta.items[0].duration, 15.0)
+        XCTAssertEqual(meta.items[0].variants.first?.width, 1280)
+        XCTAssertEqual(meta.items[0].variants.first?.height, 720)
+    }
+
+    func testParsesYouTubePlayerResponseWithProgressiveAdaptiveAndAudio() throws {
+        let json = """
+        {
+          "playabilityStatus": { "status": "OK" },
+          "videoDetails": {
+            "videoId": "dQw4w9WgXcQ",
+            "title": "Sample YouTube Video",
+            "author": "Sample Channel",
+            "lengthSeconds": "213",
+            "thumbnail": {
+              "thumbnails": [
+                { "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg", "width": 120, "height": 90 },
+                { "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg", "width": 1280, "height": 720 }
+              ]
+            }
+          },
+          "streamingData": {
+            "formats": [
+              {
+                "itag": 18,
+                "url": "https://rr1.googlevideo.com/videoplayback?itag=18",
+                "mimeType": "video/mp4; codecs=\\"avc1.42001E, mp4a.40.2\\"",
+                "bitrate": 500000,
+                "width": 640,
+                "height": 360,
+                "fps": 30,
+                "qualityLabel": "360p",
+                "contentLength": "12000000"
+              }
+            ],
+            "adaptiveFormats": [
+              {
+                "itag": 137,
+                "url": "https://rr1.googlevideo.com/videoplayback?itag=137",
+                "mimeType": "video/mp4; codecs=\\"avc1.640028\\"",
+                "bitrate": 3200000,
+                "width": 1920,
+                "height": 1080,
+                "fps": 30,
+                "qualityLabel": "1080p",
+                "contentLength": "48000000"
+              },
+              {
+                "itag": 140,
+                "url": "https://rr1.googlevideo.com/videoplayback?itag=140",
+                "mimeType": "audio/mp4; codecs=\\"mp4a.40.2\\"",
+                "bitrate": 128000,
+                "averageBitrate": 128000,
+                "contentLength": "3200000"
+              }
+            ]
+          }
+        }
+        """
+
+        let meta = try YouTubeExtractor.parsePlayerResponse(
+            Data(json.utf8),
+            videoID: "dQw4w9WgXcQ",
+            sourceURL: URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!,
+            clientName: "IOS"
+        )
+
+        XCTAssertEqual(meta.platform, .youtube)
+        XCTAssertEqual(meta.title, "Sample YouTube Video")
+        XCTAssertEqual(meta.thumbnailURL?.absoluteString, "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg")
+
+        let variants = meta.items[0].variants
+        XCTAssertEqual(variants.count, 3)
+
+        // Highest video quality first: 1080p adaptive muxed
+        XCTAssertEqual(variants[0].height, 1080)
+        XCTAssertEqual(variants[0].kind, .adaptiveMuxed)
+        XCTAssertNotNil(variants[0].audioURL)
+        XCTAssertEqual(variants[0].contentLength, 51_200_000)
+
+        // Progressive 360p second
+        XCTAssertEqual(variants[1].height, 360)
+        XCTAssertEqual(variants[1].kind, .progressive)
+
+        // Audio-only last
+        XCTAssertEqual(variants[2].kind, .audioOnly)
+        XCTAssertEqual(variants[2].container, "m4a")
+    }
+
+    func testQualityPresetSelection() {
+        let v1080 = VideoVariant(id: "1080", label: "1080p", width: 1920, height: 1080, kind: .adaptiveMuxed, videoURL: URL(string: "https://example.com/1080.mp4")!, audioURL: URL(string: "https://example.com/a.m4a")!)
+        let v720 = VideoVariant(id: "720", label: "720p", width: 1280, height: 720, kind: .progressive, videoURL: URL(string: "https://example.com/720.mp4")!)
+        let v360 = VideoVariant(id: "360", label: "360p", width: 640, height: 360, kind: .progressive, videoURL: URL(string: "https://example.com/360.mp4")!)
+        let audio = VideoVariant(id: "a", label: "Audio", kind: .audioOnly, videoURL: URL(string: "https://example.com/a.m4a")!)
+
+        let variants = [v1080, v720, v360, audio]
+
+        XCTAssertEqual(QualityPreset.best.selectVariant(from: variants, preferProgressive: false)?.id, "1080")
+        XCTAssertEqual(QualityPreset.best.selectVariant(from: variants, preferProgressive: true)?.id, "720")
+        XCTAssertEqual(QualityPreset.p720.selectVariant(from: variants, preferProgressive: false)?.id, "720")
+        XCTAssertEqual(QualityPreset.dataSaver.selectVariant(from: variants, preferProgressive: false)?.id, "360")
+    }
+
+    func testSharedStoreHistoryAndQueuePersistence() {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("SaveVideoStoreTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = SharedStore(rootURL: tempDir)
+        let record = SavedVideoRecord(
+            platform: .x,
+            sourceURL: URL(string: "https://x.com/i/status/123456")!,
+            title: "Test Video",
+            resolutionLabel: "720p",
+            fileSizeBytes: 1_024_000,
+            destination: .photos
+        )
+
+        store.addHistoryRecord(record)
+        XCTAssertEqual(store.loadHistory().count, 1)
+        XCTAssertEqual(store.loadHistory().first?.id, record.id)
+
+        let job = DownloadJob(
+            sourceURL: URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!,
+            platform: .youtube,
+            title: "Queued Video",
+            destination: .both
+        )
+        store.enqueueJob(job)
+        XCTAssertEqual(store.loadPendingJobs().count, 1)
+        store.removeJob(id: job.id)
+        XCTAssertTrue(store.loadPendingJobs().isEmpty)
+    }
+
+    func testDownloadedTempMediaEraseFromDisk() throws {
+        let tempDir = AppGroupConfig.temporaryDownloadsDirectoryURL
+            .appendingPathComponent("TestErase-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let videoFile = tempDir.appendingPathComponent("clip.mp4")
+        try Data("fake-mp4-bytes".utf8).write(to: videoFile)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: videoFile.path))
+
+        let record = SavedVideoRecord(
+            platform: .x,
+            sourceURL: URL(string: "https://x.com/i/status/123456")!,
+            title: "Temp Clip",
+            resolutionLabel: "720p",
+            fileSizeBytes: 14,
+            destination: .photos
+        )
+        let media = DownloadedTempMedia(
+            fileURL: videoFile,
+            tempDirectoryURL: tempDir,
+            record: record,
+            isAudioOnly: false
+        )
+
+        media.eraseFromDisk()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: videoFile.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.path))
+    }
+}
