@@ -72,6 +72,9 @@ public struct VideoVariant: Identifiable, Codable, Hashable, Sendable {
     public let videoURL: URL
     public let audioURL: URL?
     public let contentLength: Int64?
+    public let userAgent: String?
+    public let referer: URL?
+    public let clientTag: String?
 
     public init(
         id: String,
@@ -85,7 +88,10 @@ public struct VideoVariant: Identifiable, Codable, Hashable, Sendable {
         kind: VariantKind = .progressive,
         videoURL: URL,
         audioURL: URL? = nil,
-        contentLength: Int64? = nil
+        contentLength: Int64? = nil,
+        userAgent: String? = nil,
+        referer: URL? = nil,
+        clientTag: String? = nil
     ) {
         self.id = id
         self.label = label
@@ -99,6 +105,9 @@ public struct VideoVariant: Identifiable, Codable, Hashable, Sendable {
         self.videoURL = videoURL
         self.audioURL = audioURL
         self.contentLength = contentLength
+        self.userAgent = userAgent
+        self.referer = referer
+        self.clientTag = clientTag
     }
 
     public var resolutionScore: Int {

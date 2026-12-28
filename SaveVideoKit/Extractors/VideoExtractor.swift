@@ -30,7 +30,10 @@ public actor VideoExtractionService {
         return URLSession(configuration: config)
     }
 
-    public func extract(from rawURL: URL) async throws -> VideoMetadata {
+    public func extract(
+        from rawURL: URL,
+        excludingYouTubeClients: Set<String> = []
+    ) async throws -> VideoMetadata {
         let resolvedURL = try await expandIfShortener(rawURL)
 
         guard let parsed = URLParser.parse(resolvedURL) else {
@@ -41,7 +44,11 @@ public actor VideoExtractionService {
         case .xPost(let id, let canonicalURL):
             return try await xExtractor.extract(id: id, sourceURL: canonicalURL)
         case .youTubeVideo(let id, let canonicalURL):
-            return try await youTubeExtractor.extract(id: id, sourceURL: canonicalURL)
+            return try await youTubeExtractor.extract(
+                id: id,
+                sourceURL: canonicalURL,
+                excludingClients: excludingYouTubeClients
+            )
         }
     }
 

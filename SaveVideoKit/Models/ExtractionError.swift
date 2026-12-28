@@ -52,4 +52,13 @@ public enum ExtractionError: LocalizedError, Sendable {
         default: false
         }
     }
+
+    public var isHTTP403: Bool {
+        switch self {
+        case .downloadFailed(let detail), .networkFailure(let detail):
+            return detail.contains("403")
+        default:
+            return false
+        }
+    }
 }

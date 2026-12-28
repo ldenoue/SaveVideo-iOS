@@ -50,9 +50,13 @@ public final class VideoDownloader: NSObject, @unchecked Sendable {
     private let lock = NSLock()
     private var activeTasks: [UUID: URLSessionDownloadTask] = [:]
 
+    public static let defaultMobileUserAgent =
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1"
+
     public func download(
         from remoteURL: URL,
         to destinationURL: URL,
+        userAgent: String? = nil,
         referer: URL? = nil,
         phase: DownloadProgress.Phase = .downloadingVideo,
         onProgress: @escaping @Sendable (DownloadProgress) -> Void
@@ -71,10 +75,7 @@ public final class VideoDownloader: NSObject, @unchecked Sendable {
         let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
 
         var request = URLRequest(url: remoteURL)
-        request.setValue(
-            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1",
-            forHTTPHeaderField: "User-Agent"
-        )
+        request.setValue(userAgent ?? Self.defaultMobileUserAgent, forHTTPHeaderField: "User-Agent")
         if let referer {
             request.setValue(referer.absoluteString, forHTTPHeaderField: "Referer")
         }

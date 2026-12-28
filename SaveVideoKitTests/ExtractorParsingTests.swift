@@ -161,7 +161,9 @@ final class ExtractorParsingTests: XCTestCase {
             Data(json.utf8),
             videoID: "dQw4w9WgXcQ",
             sourceURL: URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!,
-            clientName: "IOS"
+            clientName: "ANDROID_VR",
+            userAgent: YouTubeExtractor.InnerTubeClientProfile.androidVR.userAgent,
+            referer: nil
         )
 
         XCTAssertEqual(meta.platform, .youtube)
@@ -176,14 +178,93 @@ final class ExtractorParsingTests: XCTestCase {
         XCTAssertEqual(variants[0].kind, .adaptiveMuxed)
         XCTAssertNotNil(variants[0].audioURL)
         XCTAssertEqual(variants[0].contentLength, 51_200_000)
+        XCTAssertEqual(variants[0].clientTag, "ANDROID_VR")
+        XCTAssertEqual(variants[0].userAgent, YouTubeExtractor.InnerTubeClientProfile.androidVR.userAgent)
+        XCTAssertNil(variants[0].referer)
 
         // Progressive 360p second
         XCTAssertEqual(variants[1].height, 360)
         XCTAssertEqual(variants[1].kind, .progressive)
+        XCTAssertEqual(variants[1].clientTag, "ANDROID_VR")
 
         // Audio-only last
         XCTAssertEqual(variants[2].kind, .audioOnly)
         XCTAssertEqual(variants[2].container, "m4a")
+        XCTAssertEqual(variants[2].clientTag, "ANDROID_VR")
+    }
+
+    func testHTTP403ErrorDetection() {
+        XCTAssertTrue(ExtractionError.downloadFailed("Server returned HTTP 403.").isHTTP403)
+        XCTAssertTrue(ExtractionError.networkFailure("Video service returned HTTP 403.").isHTTP403)
+        XCTAssertFalse(ExtractionError.downloadFailed("Server returned HTTP 404.").isHTTP403)
+        XCTAssertFalse(ExtractionError.cancelled.isHTTP403)
+    }
+
+    func testYouTubePrefersDefaultOriginalAudioOverAutoDubbed() throws {
+        let json = """
+        {
+          "playabilityStatus": { "status": "OK" },
+          "videoDetails": {
+            "videoId": "XZcVa0TcgEE",
+            "title": "Multi-language Video",
+            "author": "Creator",
+            "lengthSeconds": "600"
+          },
+          "streamingData": {
+            "adaptiveFormats": [
+              {
+                "itag": 137,
+                "url": "https://rr1.googlevideo.com/videoplayback?itag=137",
+                "mimeType": "video/mp4; codecs=\\"avc1.640028\\"",
+                "bitrate": 3200000,
+                "width": 1920,
+                "height": 1080,
+                "fps": 30,
+                "qualityLabel": "1080p",
+                "contentLength": "48000000"
+              },
+              {
+                "itag": 140,
+                "url": "https://rr1.googlevideo.com/videoplayback?itag=140&lang=ar",
+                "mimeType": "audio/mp4; codecs=\\"mp4a.40.2\\"",
+                "bitrate": 135000,
+                "averageBitrate": 135000,
+                "contentLength": "3300000",
+                "audioTrack": {
+                  "displayName": "Arabic",
+                  "id": "ar.10",
+                  "audioIsDefault": false,
+                  "isAutoDubbed": true
+                }
+              },
+              {
+                "itag": 140,
+                "url": "https://rr1.googlevideo.com/videoplayback?itag=140&lang=en",
+                "mimeType": "audio/mp4; codecs=\\"mp4a.40.2\\"",
+                "bitrate": 128000,
+                "averageBitrate": 128000,
+                "contentLength": "3200000",
+                "audioTrack": {
+                  "displayName": "English (US) original",
+                  "id": "en-US.4",
+                  "audioIsDefault": true,
+                  "isAutoDubbed": false
+                }
+              }
+            ]
+          }
+        }
+        """
+
+        let meta = try YouTubeExtractor.parsePlayerResponse(
+            Data(json.utf8),
+            videoID: "XZcVa0TcgEE",
+            sourceURL: URL(string: "https://www.youtube.com/watch?v=XZcVa0TcgEE")!,
+            clientName: "IOS"
+        )
+
+        let muxed = try XCTUnwrap(meta.items.first?.variants.first(where: { $0.kind == .adaptiveMuxed }))
+        XCTAssertEqual(muxed.audioURL?.absoluteString, "https://rr1.googlevideo.com/videoplayback?itag=140&lang=en")
     }
 
     func testQualityPresetSelection() {

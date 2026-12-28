@@ -21,13 +21,31 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
         public let clientID: String
         public let clientVersion: String
         public let userAgent: String
+        public let sendReferer: Bool
         public let extraClientFields: [String: ClientFieldValue]
+
+        /// Primary PO-token-free client returning direct progressive + adaptive H.264/AAC streams.
+        public static let androidVR = InnerTubeClientProfile(
+            name: "ANDROID_VR",
+            clientID: "28",
+            clientVersion: "1.62.27",
+            userAgent: "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            sendReferer: false,
+            extraClientFields: [
+                "deviceMake": .string("Oculus"),
+                "deviceModel": .string("Quest 3"),
+                "androidSdkVersion": .int(32),
+                "osName": .string("Android"),
+                "osVersion": .string("12L")
+            ]
+        )
 
         public static let ios = InnerTubeClientProfile(
             name: "IOS",
             clientID: "5",
             clientVersion: "20.10.38",
             userAgent: "com.google.ios.youtube/20.10.38 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            sendReferer: false,
             extraClientFields: [
                 "deviceMake": .string("Apple"),
                 "deviceModel": .string("iPhone16,2"),
@@ -41,6 +59,7 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
             clientID: "3",
             clientVersion: "20.10.38",
             userAgent: "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+            sendReferer: false,
             extraClientFields: [
                 "androidSdkVersion": .int(34),
                 "osName": .string("Android"),
@@ -53,10 +72,11 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
             clientID: "56",
             clientVersion: "1.20250301.01.00",
             userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1",
+            sendReferer: true,
             extraClientFields: [:]
         )
 
-        public static let defaultChain: [InnerTubeClientProfile] = [.ios, .android, .webEmbedded]
+        public static let defaultChain: [InnerTubeClientProfile] = [.androidVR, .ios, .android, .webEmbedded]
     }
 
     public init(session: URLSession = VideoExtractionService.makeDefaultSession()) {
@@ -64,26 +84,137 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
     }
 
     public func extract(id: String, sourceURL: URL) async throws -> VideoMetadata {
-        var lastError: ExtractionError?
+        try await extract(id: id, sourceURL: sourceURL, excludingClients: [])
+    }
 
-        for profile in InnerTubeClientProfile.defaultChain {
+    public func extract(
+        id: String,
+        sourceURL: URL,
+        excludingClients: Set<String>
+    ) async throws -> VideoMetadata {
+        let profiles = InnerTubeClientProfile.defaultChain.filter { !excludingClients.contains($0.name) }
+        var lastError: ExtractionError?
+        var progressiveFallback: VideoMetadata?
+
+        for profile in profiles {
             do {
-                return try await fetch(videoID: id, sourceURL: sourceURL, profile: profile)
-            } catch let error as ExtractionError {
-                lastError = error
-                // Definitive non-recoverable statuses shouldn't keep retrying needlessly
-                if case .protectedOrUnavailable(let msg) = error,
-                   msg.localizedCaseInsensitiveContains("private") ||
-                   msg.localizedCaseInsensitiveContains("removed") ||
-                   msg.localizedCaseInsensitiveContains("unavailable") {
+                let candidate = try await fetch(videoID: id, sourceURL: sourceURL, profile: profile)
+                guard let filtered = await filterAccessibleVariants(in: candidate) else {
+                    lastError = .protectedOrUnavailable(
+                        "The video host blocked direct download (HTTP 403). Some longer or restricted videos require signing in on the site."
+                    )
                     continue
                 }
+                let hasWorkingHD = filtered.items.first?.variants.contains(where: {
+                    $0.kind == .adaptiveMuxed || ($0.kind == .progressive && ($0.height ?? 0) >= 720)
+                }) ?? false
+                if hasWorkingHD {
+                    return filtered
+                }
+                if progressiveFallback == nil {
+                    progressiveFallback = filtered
+                }
+            } catch let error as ExtractionError {
+                lastError = error
             } catch {
                 lastError = .networkFailure(error.localizedDescription)
             }
         }
 
+        if let progressiveFallback {
+            return progressiveFallback
+        }
         throw lastError ?? .noVideoFound(.youtube)
+    }
+
+    /// Probes one adaptive video+audio pair and one progressive URL (1-byte Range GET)
+    /// to filter out HTTP 403 streams before showing quality options.
+    private func filterAccessibleVariants(in metadata: VideoMetadata) async -> VideoMetadata? {
+        guard let item = metadata.items.first else { return nil }
+        let variants = item.variants
+
+        let sampleProgressive = variants.first(where: { $0.kind == .progressive })
+        let sampleAdaptive = variants.first(where: { $0.kind == .adaptiveMuxed })
+        let sampleAudio = variants.first(where: { $0.kind == .audioOnly })
+
+        async let progOK: Bool = {
+            guard let v = sampleProgressive else { return false }
+            return await self.probeAccessible(url: v.videoURL, userAgent: v.userAgent, referer: v.referer)
+        }()
+
+        async let adapVideoOK: Bool = {
+            guard let v = sampleAdaptive else { return false }
+            return await self.probeAccessible(url: v.videoURL, userAgent: v.userAgent, referer: v.referer)
+        }()
+
+        async let audioOK: Bool = {
+            if let audioURL = sampleAdaptive?.audioURL ?? sampleAudio?.videoURL {
+                let ua = sampleAdaptive?.userAgent ?? sampleAudio?.userAgent
+                let ref = sampleAdaptive?.referer ?? sampleAudio?.referer
+                return await self.probeAccessible(url: audioURL, userAgent: ua, referer: ref)
+            }
+            return false
+        }()
+
+        let (pOK, avOK, auOK) = await (progOK, adapVideoOK, audioOK)
+        let adaptivePairOK = avOK && auOK
+
+        let kept = variants.filter { variant in
+            switch variant.kind {
+            case .progressive: return pOK
+            case .adaptiveMuxed: return adaptivePairOK
+            case .audioOnly: return auOK
+            }
+        }
+
+        guard !kept.isEmpty else { return nil }
+
+        let updatedItem = VideoMediaItem(
+            id: item.id,
+            index: item.index,
+            thumbnailURL: item.thumbnailURL,
+            duration: item.duration,
+            width: kept.first?.width ?? item.width,
+            height: kept.first?.height ?? item.height,
+            isGIF: item.isGIF,
+            variants: kept
+        )
+
+        return VideoMetadata(
+            id: metadata.id,
+            platform: metadata.platform,
+            sourceURL: metadata.sourceURL,
+            title: metadata.title,
+            authorName: metadata.authorName,
+            authorHandle: metadata.authorHandle,
+            thumbnailURL: metadata.thumbnailURL,
+            duration: metadata.duration,
+            items: [updatedItem],
+            extractionSource: metadata.extractionSource,
+            fetchedAt: metadata.fetchedAt
+        )
+    }
+
+    /// Probes full-stream GET response headers (cancelling immediately before reading the body)
+    /// because some servers allow tiny 1-byte Range requests even when full downloads return HTTP 403.
+    private func probeAccessible(url: URL, userAgent: String?, referer: URL?) async -> Bool {
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 8
+        if let userAgent {
+            request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        }
+        if let referer {
+            request.setValue(referer.absoluteString, forHTTPHeaderField: "Referer")
+        }
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            bytes.task.cancel()
+            guard let http = response as? HTTPURLResponse else { return false }
+            return (200..<300).contains(http.statusCode)
+        } catch {
+            return false
+        }
     }
 
     private func fetch(
@@ -143,7 +274,9 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
             data,
             videoID: videoID,
             sourceURL: sourceURL,
-            clientName: profile.name
+            clientName: profile.name,
+            userAgent: profile.userAgent,
+            referer: profile.sendReferer ? URL(string: "https://www.youtube.com/") : nil
         )
     }
 
@@ -153,7 +286,9 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
         _ data: Data,
         videoID: String,
         sourceURL: URL,
-        clientName: String
+        clientName: String,
+        userAgent: String? = nil,
+        referer: URL? = nil
     ) throws -> VideoMetadata {
         let decoder = JSONDecoder()
         let payload = try decoder.decode(YTPlayerResponse.self, from: data)
@@ -212,7 +347,10 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
                 mimeType: mime,
                 kind: .progressive,
                 videoURL: url,
-                contentLength: length
+                contentLength: length,
+                userAgent: userAgent,
+                referer: referer,
+                clientTag: clientName
             ))
         }
 
@@ -227,7 +365,14 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
             return (fmt, url, fmt.contentLength.flatMap(Int64.init))
         }
 
-        let bestAudio = audioCandidates.max {
+        // Prefer the original/default non-dubbed audio track on multi-language videos.
+        let defaultAudioCandidates = audioCandidates.filter { $0.format.audioTrack?.audioIsDefault == true }
+        let nonDubbedAudioCandidates = audioCandidates.filter { $0.format.audioTrack?.isAutoDubbed != true }
+        let preferredAudioPool = !defaultAudioCandidates.isEmpty
+            ? defaultAudioCandidates
+            : (!nonDubbedAudioCandidates.isEmpty ? nonDubbedAudioCandidates : audioCandidates)
+
+        let bestAudio = preferredAudioPool.max {
             ($0.format.averageBitrate ?? $0.format.bitrate ?? 0) < ($1.format.averageBitrate ?? $1.format.bitrate ?? 0)
         }
 
@@ -277,7 +422,10 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
                     kind: .adaptiveMuxed,
                     videoURL: url,
                     audioURL: bestAudio.url,
-                    contentLength: combinedLen
+                    contentLength: combinedLen,
+                    userAgent: userAgent,
+                    referer: referer,
+                    clientTag: clientName
                 ))
             }
         }
@@ -296,7 +444,10 @@ public struct YouTubeExtractor: VideoExtractor, Sendable {
                 mimeType: "audio/mp4",
                 kind: .audioOnly,
                 videoURL: bestAudio.url,
-                contentLength: bestAudio.length
+                contentLength: bestAudio.length,
+                userAgent: userAgent,
+                referer: referer,
+                clientTag: clientName
             ))
         }
 
@@ -441,4 +592,12 @@ private struct YTFormat: Decodable {
     let contentLength: String?
     let signatureCipher: String?
     let cipher: String?
+    let audioTrack: YTAudioTrack?
+}
+
+private struct YTAudioTrack: Decodable {
+    let displayName: String?
+    let id: String?
+    let audioIsDefault: Bool?
+    let isAutoDubbed: Bool?
 }

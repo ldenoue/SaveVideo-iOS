@@ -31,6 +31,7 @@ public struct DownloadedTempMedia: Equatable, Sendable {
 
 public enum SaveService {
     /// Downloads (and muxes if needed) into a temporary directory for immediate preview & sharing.
+    /// Automatically retries with an alternate client profile if a stream returns HTTP 403.
     /// Call `DownloadedTempMedia.eraseFromDisk()` when the user dismisses the Saved screen.
     public static func downloadToTemporaryFile(
         metadata: VideoMetadata,
@@ -40,15 +41,61 @@ public enum SaveService {
         store: SharedStore = .shared,
         onProgress: @escaping @Sendable (DownloadProgress) -> Void
     ) async throws -> DownloadedTempMedia {
+        do {
+            return try await performTemporaryDownload(
+                metadata: metadata,
+                item: item,
+                variant: variant,
+                downloader: downloader,
+                onProgress: onProgress
+            )
+        } catch let error as ExtractionError where error.isHTTP403 {
+            // Re-extract fresh URLs (excluding the client that 403'd) and retry seamlessly once.
+            var excluded: Set<String> = []
+            if let tag = variant.clientTag {
+                excluded.insert(tag)
+            }
+            let refreshedMetadata: VideoMetadata
+            do {
+                refreshedMetadata = try await VideoExtractionService.shared.extract(
+                    from: metadata.sourceURL,
+                    excludingYouTubeClients: excluded
+                )
+            } catch {
+                // If all alternate clients failed, try once more with full chain (handles expired URLs).
+                refreshedMetadata = try await VideoExtractionService.shared.extract(from: metadata.sourceURL)
+            }
+
+            let refreshedItem = refreshedMetadata.items[min(item.index, max(refreshedMetadata.items.count - 1, 0))]
+            let matchedVariant = matchVariant(to: variant, in: refreshedItem.variants)
+                ?? refreshedItem.bestVariant
+
+            guard let retryVariant = matchedVariant else {
+                throw error
+            }
+
+            return try await performTemporaryDownload(
+                metadata: refreshedMetadata,
+                item: refreshedItem,
+                variant: retryVariant,
+                downloader: downloader,
+                onProgress: onProgress
+            )
+        }
+    }
+
+    private static func performTemporaryDownload(
+        metadata: VideoMetadata,
+        item: VideoMediaItem,
+        variant: VideoVariant,
+        downloader: VideoDownloader,
+        onProgress: @escaping @Sendable (DownloadProgress) -> Void
+    ) async throws -> DownloadedTempMedia {
         let tempDir = AppGroupConfig.temporaryDownloadsDirectoryURL
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
         do {
-            let referer: URL? = metadata.platform == .youtube
-                ? URL(string: "https://www.youtube.com/")
-                : URL(string: "https://x.com/")
-
             let cleanName = sanitizedFileName(
                 title: metadata.title,
                 platform: metadata.platform,
@@ -63,7 +110,8 @@ public enum SaveService {
                     estimatedTotalBytes: variant.contentLength,
                     tempDir: tempDir,
                     outputURL: finalTempFile,
-                    referer: referer,
+                    userAgent: variant.userAgent,
+                    referer: variant.referer,
                     downloader: downloader,
                     onProgress: onProgress
                 )
@@ -71,7 +119,8 @@ public enum SaveService {
                 _ = try await downloader.download(
                     from: variant.videoURL,
                     to: finalTempFile,
-                    referer: referer,
+                    userAgent: variant.userAgent,
+                    referer: variant.referer,
                     phase: .downloadingVideo,
                     onProgress: onProgress
                 )
@@ -108,6 +157,23 @@ public enum SaveService {
         }
     }
 
+    private static func matchVariant(to original: VideoVariant, in candidates: [VideoVariant]) -> VideoVariant? {
+        if original.kind == .audioOnly {
+            return candidates.first(where: { $0.kind == .audioOnly })
+        }
+        let videoCandidates = candidates.filter { $0.kind != .audioOnly }
+        guard !videoCandidates.isEmpty else { return candidates.first }
+        if let targetHeight = original.height {
+            if let exact = videoCandidates.first(where: { $0.height == targetHeight }) {
+                return exact
+            }
+            return videoCandidates.min(by: {
+                abs(($0.height ?? 0) - targetHeight) < abs(($1.height ?? 0) - targetHeight)
+            })
+        }
+        return videoCandidates.first
+    }
+
     public static func eraseAllTemporaryDownloads() {
         let dir = AppGroupConfig.temporaryDownloadsDirectoryURL
         let fm = FileManager.default
@@ -135,10 +201,6 @@ public enum SaveService {
             try? FileManager.default.removeItem(at: tempDir)
         }
 
-        let referer: URL? = metadata.platform == .youtube
-            ? URL(string: "https://www.youtube.com/")
-            : URL(string: "https://x.com/")
-
         let finalTempFile: URL
         if variant.requiresMuxing, let audioURL = variant.audioURL {
             let muxedTemp = tempDir.appendingPathComponent("muxed.mp4")
@@ -148,7 +210,8 @@ public enum SaveService {
                 estimatedTotalBytes: variant.contentLength,
                 tempDir: tempDir,
                 outputURL: muxedTemp,
-                referer: referer,
+                userAgent: variant.userAgent,
+                referer: variant.referer,
                 downloader: downloader,
                 onProgress: onProgress
             )
@@ -157,7 +220,8 @@ public enum SaveService {
             finalTempFile = try await downloader.download(
                 from: variant.videoURL,
                 to: rawTemp,
-                referer: referer,
+                userAgent: variant.userAgent,
+                referer: variant.referer,
                 phase: .downloadingVideo,
                 onProgress: onProgress
             )
@@ -272,6 +336,7 @@ public enum SaveService {
         estimatedTotalBytes: Int64?,
         tempDir: URL,
         outputURL: URL,
+        userAgent: String?,
         referer: URL?,
         downloader: VideoDownloader,
         onProgress: @escaping @Sendable (DownloadProgress) -> Void
@@ -288,6 +353,7 @@ public enum SaveService {
         async let videoDownload = downloader.download(
             from: videoURL,
             to: videoTemp,
+            userAgent: userAgent,
             referer: referer,
             phase: .downloadingVideoAndAudio
         ) { prog in
@@ -297,6 +363,7 @@ public enum SaveService {
         async let audioDownload = downloader.download(
             from: audioURL,
             to: audioTemp,
+            userAgent: userAgent,
             referer: referer,
             phase: .downloadingVideoAndAudio
         ) { prog in
