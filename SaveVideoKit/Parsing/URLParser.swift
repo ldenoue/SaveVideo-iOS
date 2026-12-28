@@ -19,23 +19,12 @@ public enum URLParser {
         "nitter.net"
     ]
 
-    private static let youTubeHosts: Set<String> = [
-        "youtube.com",
-        "www.youtube.com",
-        "m.youtube.com",
-        "music.youtube.com",
-        "youtube-nocookie.com",
-        "www.youtube-nocookie.com",
-        "youtu.be",
-        "www.youtu.be"
-    ]
-
     private static let shortenerHosts: Set<String> = [
         "t.co",
         "www.t.co"
     ]
 
-    /// Parses a direct X/Twitter or YouTube URL.
+    /// Parses a direct X / Twitter post URL.
     public static func parse(_ url: URL) -> ParsedMediaURL? {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             return nil
@@ -45,9 +34,6 @@ public enum URLParser {
         if xHosts.contains(host) {
             return parseXURL(url)
         }
-        if youTubeHosts.contains(host) {
-            return parseYouTubeURL(url, host: host)
-        }
         return nil
     }
 
@@ -56,7 +42,7 @@ public enum URLParser {
         return shortenerHosts.contains(host)
     }
 
-    /// Extracts the first supported X/Twitter, YouTube, or `t.co` URL from arbitrary shared text.
+    /// Extracts the first supported X / Twitter or `t.co` URL from arbitrary shared text.
     public static func extractFirstSupportedURL(from text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -96,36 +82,5 @@ public enum URLParser {
         }
 
         return nil
-    }
-
-    private static func parseYouTubeURL(_ url: URL, host: String) -> ParsedMediaURL? {
-        let segments = url.pathComponents.filter { $0 != "/" }
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-
-        var candidateID: String?
-
-        if host == "youtu.be" || host == "www.youtu.be" {
-            candidateID = segments.first
-        } else if let v = components?.queryItems?.first(where: { $0.name == "v" })?.value, !v.isEmpty {
-            candidateID = v
-        } else if segments.count >= 2 {
-            let prefix = segments[0].lowercased()
-            if ["shorts", "embed", "live", "v", "reels"].contains(prefix) {
-                candidateID = segments[1]
-            }
-        }
-
-        guard let rawID = candidateID, isValidYouTubeID(rawID) else {
-            return nil
-        }
-
-        let canonical = URL(string: "https://www.youtube.com/watch?v=\(rawID)")!
-        return .youTubeVideo(id: rawID, canonicalURL: canonical)
-    }
-
-    private static func isValidYouTubeID(_ raw: String) -> Bool {
-        // Standard YouTube video IDs are 11 URL-safe base64 characters.
-        guard raw.count == 11 else { return false }
-        return raw.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
     }
 }

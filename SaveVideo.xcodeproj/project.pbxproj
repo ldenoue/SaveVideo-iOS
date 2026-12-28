@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		085AF1220AA4563822F9D2DF /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89D19FAEBD13F130B32A5EF4 /* AppSettings.swift */; };
-		09C8D99FF155F0BE08BD61DE /* YouTubeExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AF6336EDAC4CE1EF8E49D4C /* YouTubeExtractor.swift */; };
 		1759563054E8C70B6207636E /* SaveVideoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE37814CC9492C8EF2D4C7FB /* SaveVideoApp.swift */; };
 		18F43421845BAA3CB280FCD2 /* SaveVideoKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = CE2125C1F171E32CA382589D /* SaveVideoKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		208C3EEE7ACBE5073A6A21B4 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63B949B88F765FE76E64BBF6 /* SharedStore.swift */; };
@@ -132,7 +131,6 @@
 		90A1A1977D6F3DF6F4123563 /* ShareExtensionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareExtensionModel.swift; sourceTree = "<group>"; };
 		97D4073E30E971A6DBCC6B0A /* SaveVideoKitTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SaveVideoKitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		98330CA26E1F128A25B59209 /* AppGroupConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupConfig.swift; sourceTree = "<group>"; };
-		9AF6336EDAC4CE1EF8E49D4C /* YouTubeExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeExtractor.swift; sourceTree = "<group>"; };
 		BD4888D36BAEB1A6BA059FFA /* XExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XExtractor.swift; sourceTree = "<group>"; };
 		BEC5642F7E365C3F25EC230C /* DownloadSheetComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadSheetComponents.swift; sourceTree = "<group>"; };
 		CE2125C1F171E32CA382589D /* SaveVideoKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SaveVideoKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -206,7 +204,6 @@
 			children = (
 				FD77C0DB3BD503DF6E6F0927 /* VideoExtractor.swift */,
 				BD4888D36BAEB1A6BA059FFA /* XExtractor.swift */,
-				9AF6336EDAC4CE1EF8E49D4C /* YouTubeExtractor.swift */,
 			);
 			path = Extractors;
 			sourceTree = "<group>";
@@ -508,7 +505,6 @@
 				8A56AF6844070950BFFD9EC8 /* VideoExtractor.swift in Sources */,
 				96E9D2AAD1B0D4C51D0B9798 /* VideoModels.swift in Sources */,
 				765ACA13035D1ED0A69F7530 /* XExtractor.swift in Sources */,
-				09C8D99FF155F0BE08BD61DE /* YouTubeExtractor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

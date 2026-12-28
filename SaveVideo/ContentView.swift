@@ -39,8 +39,8 @@ struct ContentView: View {
             }
             .listStyle(.insetGrouped)
             .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Save Video for X")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 reloadSavedVideos()
             }
@@ -105,7 +105,7 @@ struct ContentView: View {
                 Image(systemName: "link")
                     .foregroundStyle(.secondary)
 
-                TextField("Paste video link…", text: $urlInput)
+                TextField("Paste an X post link…", text: $urlInput)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
@@ -161,10 +161,10 @@ struct ContentView: View {
 
     private var shareExtensionContent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("You can also use our Share Extension")
+            Text("Tip: Share Extension")
                 .font(.headline)
 
-            Text("Tap Share on any video in Safari or another app, then choose SaveVideo. Don't see it right away? Scroll the app row to the right, tap More, then tap Edit to add SaveVideo to Favorites so it always appears up front.")
+            Text("Tap Share on any video post in X or Safari, then choose SaveVideo. Don't see it right away? Scroll the app row to the right, tap More, then tap Edit to add SaveVideo to Favorites so it always appears up front.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -175,7 +175,7 @@ struct ContentView: View {
     private func submitLink() {
         let trimmed = urlInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URLParser.extractFirstSupportedURL(from: trimmed) else {
-            validationError = "Please paste a valid video link."
+            validationError = "Please paste a valid X post link."
             return
         }
         validationError = nil
@@ -218,7 +218,7 @@ private struct SavedVideoRow: View {
 
     @ViewBuilder
     private var thumbnailView: some View {
-        ZStack(alignment: .bottomTrailing) {
+        Group {
             if let thumbURL = record.localThumbnailURL,
                let uiImage = UIImage(contentsOfFile: thumbURL.path) {
                 Image(uiImage: uiImage)
@@ -235,23 +235,19 @@ private struct SavedVideoRow: View {
                 }
                 .frame(width: 76, height: 52)
             }
-
-            if let duration = record.formattedDuration {
-                Text(duration)
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .padding(4)
-            }
         }
         .frame(width: 76, height: 52)
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
     private var metaSubtitle: String {
-        "\(record.resolutionLabel) • \(record.formattedFileSize)"
+        var parts: [String] = []
+        if let duration = record.formattedDuration {
+            parts.append(duration)
+        }
+        parts.append(record.resolutionLabel)
+        parts.append(record.formattedFileSize)
+        return parts.joined(separator: " • ")
     }
 }
 

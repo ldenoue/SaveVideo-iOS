@@ -102,97 +102,6 @@ final class ExtractorParsingTests: XCTestCase {
         XCTAssertEqual(meta.items[0].variants.first?.height, 720)
     }
 
-    func testParsesYouTubePlayerResponseWithProgressiveAdaptiveAndAudio() throws {
-        let json = """
-        {
-          "playabilityStatus": { "status": "OK" },
-          "videoDetails": {
-            "videoId": "dQw4w9WgXcQ",
-            "title": "Sample YouTube Video",
-            "author": "Sample Channel",
-            "lengthSeconds": "213",
-            "thumbnail": {
-              "thumbnails": [
-                { "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg", "width": 120, "height": 90 },
-                { "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg", "width": 1280, "height": 720 }
-              ]
-            }
-          },
-          "streamingData": {
-            "formats": [
-              {
-                "itag": 18,
-                "url": "https://rr1.googlevideo.com/videoplayback?itag=18",
-                "mimeType": "video/mp4; codecs=\\"avc1.42001E, mp4a.40.2\\"",
-                "bitrate": 500000,
-                "width": 640,
-                "height": 360,
-                "fps": 30,
-                "qualityLabel": "360p",
-                "contentLength": "12000000"
-              }
-            ],
-            "adaptiveFormats": [
-              {
-                "itag": 137,
-                "url": "https://rr1.googlevideo.com/videoplayback?itag=137",
-                "mimeType": "video/mp4; codecs=\\"avc1.640028\\"",
-                "bitrate": 3200000,
-                "width": 1920,
-                "height": 1080,
-                "fps": 30,
-                "qualityLabel": "1080p",
-                "contentLength": "48000000"
-              },
-              {
-                "itag": 140,
-                "url": "https://rr1.googlevideo.com/videoplayback?itag=140",
-                "mimeType": "audio/mp4; codecs=\\"mp4a.40.2\\"",
-                "bitrate": 128000,
-                "averageBitrate": 128000,
-                "contentLength": "3200000"
-              }
-            ]
-          }
-        }
-        """
-
-        let meta = try YouTubeExtractor.parsePlayerResponse(
-            Data(json.utf8),
-            videoID: "dQw4w9WgXcQ",
-            sourceURL: URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!,
-            clientName: "ANDROID_VR",
-            userAgent: YouTubeExtractor.InnerTubeClientProfile.androidVR.userAgent,
-            referer: nil
-        )
-
-        XCTAssertEqual(meta.platform, .youtube)
-        XCTAssertEqual(meta.title, "Sample YouTube Video")
-        XCTAssertEqual(meta.thumbnailURL?.absoluteString, "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg")
-
-        let variants = meta.items[0].variants
-        XCTAssertEqual(variants.count, 3)
-
-        // Highest video quality first: 1080p adaptive muxed
-        XCTAssertEqual(variants[0].height, 1080)
-        XCTAssertEqual(variants[0].kind, .adaptiveMuxed)
-        XCTAssertNotNil(variants[0].audioURL)
-        XCTAssertEqual(variants[0].contentLength, 51_200_000)
-        XCTAssertEqual(variants[0].clientTag, "ANDROID_VR")
-        XCTAssertEqual(variants[0].userAgent, YouTubeExtractor.InnerTubeClientProfile.androidVR.userAgent)
-        XCTAssertNil(variants[0].referer)
-
-        // Progressive 360p second
-        XCTAssertEqual(variants[1].height, 360)
-        XCTAssertEqual(variants[1].kind, .progressive)
-        XCTAssertEqual(variants[1].clientTag, "ANDROID_VR")
-
-        // Audio-only last
-        XCTAssertEqual(variants[2].kind, .audioOnly)
-        XCTAssertEqual(variants[2].container, "m4a")
-        XCTAssertEqual(variants[2].clientTag, "ANDROID_VR")
-    }
-
     func testHTTP403ErrorDetection() {
         XCTAssertTrue(ExtractionError.downloadFailed("Server returned HTTP 403.").isHTTP403)
         XCTAssertTrue(ExtractionError.networkFailure("Video service returned HTTP 403.").isHTTP403)
@@ -200,71 +109,9 @@ final class ExtractorParsingTests: XCTestCase {
         XCTAssertFalse(ExtractionError.cancelled.isHTTP403)
     }
 
-    func testYouTubePrefersDefaultOriginalAudioOverAutoDubbed() throws {
-        let json = """
-        {
-          "playabilityStatus": { "status": "OK" },
-          "videoDetails": {
-            "videoId": "XZcVa0TcgEE",
-            "title": "Multi-language Video",
-            "author": "Creator",
-            "lengthSeconds": "600"
-          },
-          "streamingData": {
-            "adaptiveFormats": [
-              {
-                "itag": 137,
-                "url": "https://rr1.googlevideo.com/videoplayback?itag=137",
-                "mimeType": "video/mp4; codecs=\\"avc1.640028\\"",
-                "bitrate": 3200000,
-                "width": 1920,
-                "height": 1080,
-                "fps": 30,
-                "qualityLabel": "1080p",
-                "contentLength": "48000000"
-              },
-              {
-                "itag": 140,
-                "url": "https://rr1.googlevideo.com/videoplayback?itag=140&lang=ar",
-                "mimeType": "audio/mp4; codecs=\\"mp4a.40.2\\"",
-                "bitrate": 135000,
-                "averageBitrate": 135000,
-                "contentLength": "3300000",
-                "audioTrack": {
-                  "displayName": "Arabic",
-                  "id": "ar.10",
-                  "audioIsDefault": false,
-                  "isAutoDubbed": true
-                }
-              },
-              {
-                "itag": 140,
-                "url": "https://rr1.googlevideo.com/videoplayback?itag=140&lang=en",
-                "mimeType": "audio/mp4; codecs=\\"mp4a.40.2\\"",
-                "bitrate": 128000,
-                "averageBitrate": 128000,
-                "contentLength": "3200000",
-                "audioTrack": {
-                  "displayName": "English (US) original",
-                  "id": "en-US.4",
-                  "audioIsDefault": true,
-                  "isAutoDubbed": false
-                }
-              }
-            ]
-          }
-        }
-        """
-
-        let meta = try YouTubeExtractor.parsePlayerResponse(
-            Data(json.utf8),
-            videoID: "XZcVa0TcgEE",
-            sourceURL: URL(string: "https://www.youtube.com/watch?v=XZcVa0TcgEE")!,
-            clientName: "IOS"
-        )
-
-        let muxed = try XCTUnwrap(meta.items.first?.variants.first(where: { $0.kind == .adaptiveMuxed }))
-        XCTAssertEqual(muxed.audioURL?.absoluteString, "https://rr1.googlevideo.com/videoplayback?itag=140&lang=en")
+    func testVideoPlatformDecodesLegacyValuesGracefully() throws {
+        let decoded = try JSONDecoder().decode(VideoPlatform.self, from: Data("\"youtube\"".utf8))
+        XCTAssertEqual(decoded, .x)
     }
 
     func testNormalizeFragmentedMP4HeaderZerosMoovDurationOnlyWhenMvexPresent() throws {
@@ -357,8 +204,8 @@ final class ExtractorParsingTests: XCTestCase {
         XCTAssertEqual(store.loadHistory().first?.id, record.id)
 
         let job = DownloadJob(
-            sourceURL: URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!,
-            platform: .youtube,
+            sourceURL: URL(string: "https://x.com/i/status/1840001234567890123")!,
+            platform: .x,
             title: "Queued Video",
             destination: .both
         )

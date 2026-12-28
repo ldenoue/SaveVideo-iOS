@@ -19,30 +19,12 @@ final class URLParserTests: XCTestCase {
         }
     }
 
-    func testParsesYouTubeURLVariants() {
-        let urls = [
-            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-            "https://m.youtube.com/watch?v=dQw4w9WgXcQ&feature=youtu.be",
-            "https://youtu.be/dQw4w9WgXcQ?si=xyz123",
-            "https://www.youtube.com/shorts/dQw4w9WgXcQ",
-            "https://youtube.com/embed/dQw4w9WgXcQ",
-            "https://www.youtube.com/live/dQw4w9WgXcQ?t=42",
-            "https://music.youtube.com/watch?v=dQw4w9WgXcQ"
-        ]
-
-        for raw in urls {
-            let url = URL(string: raw)!
-            let parsed = URLParser.parse(url)
-            XCTAssertEqual(parsed, .youTubeVideo(id: "dQw4w9WgXcQ", canonicalURL: URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!), "Failed for \(raw)")
-        }
-    }
-
     func testRejectsUnsupportedURLs() {
         let invalid = [
             "https://example.com/video/123",
             "https://x.com/home",
-            "https://youtube.com/@channel",
-            "https://youtu.be/short"
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://youtu.be/dQw4w9WgXcQ"
         ]
 
         for raw in invalid {

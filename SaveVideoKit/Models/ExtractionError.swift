@@ -7,7 +7,6 @@ public enum ExtractionError: LocalizedError, Sendable {
     case invalidResponse(String)
     case noVideoFound(VideoPlatform)
     case protectedOrUnavailable(String)
-    case encryptedYouTubeStream(String)
     case downloadFailed(String)
     case muxFailed(String)
     case photosPermissionDenied
@@ -18,18 +17,16 @@ public enum ExtractionError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .unsupportedURL:
-            "This link isn't a supported video URL."
+            "This link isn't a supported X post URL."
         case .noURLFound:
-            "No supported video link was found in the shared item."
+            "No supported X post link was found in the shared item."
         case .networkFailure(let detail):
             "Network error: \(detail)"
         case .invalidResponse(let detail):
             "Could not read video metadata: \(detail)"
         case .noVideoFound:
-            "No downloadable video was found at this link."
+            "No downloadable video was found in this X post."
         case .protectedOrUnavailable(let detail):
-            detail
-        case .encryptedYouTubeStream(let detail):
             detail
         case .downloadFailed(let detail):
             "Download failed: \(detail)"

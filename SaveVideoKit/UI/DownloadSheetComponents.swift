@@ -131,7 +131,7 @@ public struct SaveVideoPrimaryButton: View {
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PrimaryActionButtonStyle())
         .disabled(isDownloading || !isEnabled)
     }
 
@@ -162,7 +162,14 @@ public struct SaveVideoPrimaryButton: View {
         if isDownloading {
             return Color.accentColor.opacity(0.85)
         }
-        return isEnabled ? Color.accentColor : Color(.tertiarySystemFill)
+        return isEnabled ? Color.accentColor : Color(.systemGray5)
+    }
+}
+
+private struct PrimaryActionButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.8 : 1.0)
     }
 }
 

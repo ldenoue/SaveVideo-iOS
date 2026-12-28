@@ -10,13 +10,11 @@ public actor VideoExtractionService {
 
     private let session: URLSession
     private let xExtractor: XExtractor
-    private let youTubeExtractor: YouTubeExtractor
 
     public init(session: URLSession? = nil) {
         let resolvedSession = session ?? Self.makeDefaultSession()
         self.session = resolvedSession
         self.xExtractor = XExtractor(session: resolvedSession)
-        self.youTubeExtractor = YouTubeExtractor(session: resolvedSession)
     }
 
     public static func makeDefaultSession() -> URLSession {
@@ -30,10 +28,7 @@ public actor VideoExtractionService {
         return URLSession(configuration: config)
     }
 
-    public func extract(
-        from rawURL: URL,
-        excludingYouTubeClients: Set<String> = []
-    ) async throws -> VideoMetadata {
+    public func extract(from rawURL: URL) async throws -> VideoMetadata {
         let resolvedURL = try await expandIfShortener(rawURL)
 
         guard let parsed = URLParser.parse(resolvedURL) else {
@@ -43,12 +38,6 @@ public actor VideoExtractionService {
         switch parsed {
         case .xPost(let id, let canonicalURL):
             return try await xExtractor.extract(id: id, sourceURL: canonicalURL)
-        case .youTubeVideo(let id, let canonicalURL):
-            return try await youTubeExtractor.extract(
-                id: id,
-                sourceURL: canonicalURL,
-                excludingClients: excludingYouTubeClients
-            )
         }
     }
 

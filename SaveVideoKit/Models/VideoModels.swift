@@ -2,50 +2,50 @@ import Foundation
 
 public enum VideoPlatform: String, Codable, CaseIterable, Sendable {
     case x
-    case youtube
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? "x"
+        self = VideoPlatform(rawValue: raw) ?? .x
+    }
 
     public var displayName: String {
         switch self {
-        case .x: "X / Twitter"
-        case .youtube: "YouTube"
+        case .x: "X"
         }
     }
 
     public var shortName: String {
         switch self {
         case .x: "X"
-        case .youtube: "YouTube"
         }
     }
 
     public var systemImage: String {
         switch self {
-        case .x: "bubble.left.and.text.bubble.right.fill"
-        case .youtube: "play.rectangle.fill"
+        case .x: "play.rectangle.fill"
         }
     }
 }
 
 public enum ParsedMediaURL: Equatable, Sendable {
     case xPost(id: String, canonicalURL: URL)
-    case youTubeVideo(id: String, canonicalURL: URL)
 
     public var platform: VideoPlatform {
         switch self {
         case .xPost: .x
-        case .youTubeVideo: .youtube
         }
     }
 
     public var identifier: String {
         switch self {
-        case .xPost(let id, _), .youTubeVideo(let id, _): id
+        case .xPost(let id, _): id
         }
     }
 
     public var canonicalURL: URL {
         switch self {
-        case .xPost(_, let url), .youTubeVideo(_, let url): url
+        case .xPost(_, let url): url
         }
     }
 }

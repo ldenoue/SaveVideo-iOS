@@ -126,21 +126,8 @@ public enum SaveService {
                 onProgress: onProgress
             )
         } catch let error as ExtractionError where error.isHTTP403 {
-            // Re-extract fresh URLs (excluding the client that 403'd) and retry seamlessly once.
-            var excluded: Set<String> = []
-            if let tag = variant.clientTag {
-                excluded.insert(tag)
-            }
-            let refreshedMetadata: VideoMetadata
-            do {
-                refreshedMetadata = try await VideoExtractionService.shared.extract(
-                    from: metadata.sourceURL,
-                    excludingYouTubeClients: excluded
-                )
-            } catch {
-                // If all alternate clients failed, try once more with full chain (handles expired URLs).
-                refreshedMetadata = try await VideoExtractionService.shared.extract(from: metadata.sourceURL)
-            }
+            // Re-extract fresh stream URLs and retry seamlessly once (handles expired URLs).
+            let refreshedMetadata = try await VideoExtractionService.shared.extract(from: metadata.sourceURL)
 
             let refreshedItem = refreshedMetadata.items[min(item.index, max(refreshedMetadata.items.count - 1, 0))]
             let matchedVariant = matchVariant(to: variant, in: refreshedItem.variants)

@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 public enum SharedURLResolver {
     /// Extracts the first supported video URL (or t.co shortlink) from Share Extension items.
-    /// Handles Safari web pages, X app links (often shared as plain text or URL), and YouTube app/Safari links.
+    /// Handles Safari web pages and X app links (shared as plain text or URL).
     public static func resolveURL(from extensionItems: [Any]) async -> URL? {
         var fallbackURL: URL?
 
