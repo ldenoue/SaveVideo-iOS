@@ -1,5 +1,7 @@
 <p align="center">
-  <img src="AppStoreScreenshots/Promo/Header_5244x2950.png" alt="Save Video for X — Find it. Save it. Share it." width="100%" />
+  <a href="https://apps.apple.com/app/id6853409023">
+    <img src="AppStoreScreenshots/Promo/Header_5244x2950.png" alt="Save Video for X — Find it. Save it. Share it." width="100%" />
+  </a>
 </p>
 
 <h1 align="center">Save Video for X</h1>
@@ -7,6 +9,16 @@
 <p align="center">
   <strong>Find it. Save it. Share it.</strong><br />
   Fast, private HD video downloader &amp; offline player for iPhone and iPad — up to 1080p MP4 with one tap, no login, no ads, no tracking.
+</p>
+
+<p align="center">
+  <a href="https://apps.apple.com/app/id6853409023">
+    <img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" alt="Download on the App Store" height="54" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://apps.apple.com/app/id6853409023"><strong>Download on the App Store (iPhone &amp; iPad)</strong></a>
 </p>
 
 <p align="center">
