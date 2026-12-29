@@ -4,7 +4,7 @@ public final class SharedStore: @unchecked Sendable {
     public static let shared = SharedStore()
 
     private let rootURL: URL
-    private let queue = DispatchQueue(label: "com.savevideo.sharedstore", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.appblit.savevideo.sharedstore", qos: .userInitiated)
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 

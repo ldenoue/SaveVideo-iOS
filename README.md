@@ -9,7 +9,7 @@ Native SwiftUI iOS app + Share Extension (`SaveVideoShare`) for saving videos fr
   - **On-Device Extractor (`XExtractor`)**: Resolves direct MP4 video/GIF variants via FxTwitter API with Twitter Syndication fallback (including multi-video posts and quoted video posts).
   - **Download & Save (`VideoDownloader`, `SaveService`)**:
     - Streams downloads with live progress and cancellation.
-    - Persists saved videos and thumbnails into the shared App Group library (`group.com.savevideo.app`) so downloads from both the Share Extension and main app appear immediately in **Saved Videos**.
+    - Persists saved videos and thumbnails into the shared App Group library (`group.com.appblit.savevideo`) so downloads from both the Share Extension and main app appear immediately in **Saved Videos**.
 - **`SaveVideoShare`** (iOS Share Extension)
   - SwiftUI sheet hosted in `ShareViewController`.
   - Resolves video quality options, downloads in-sheet, plays back with audio, and lets you share directly or revisit the saved video in the main app.

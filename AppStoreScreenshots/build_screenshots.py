@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate App Store screenshots (3 iPhone 6.9" + 3 iPad 13") for Save Video for X.
+"""Generate App Store screenshots (3 iPhone 1206x2622 + 3 iPad 2064x2752) for Save Video for X.
 
 Usage:
     python3 AppStoreScreenshots/build_screenshots.py
@@ -184,13 +184,13 @@ def draw_header(canvas: Image.Image, slide: dict, is_ipad: bool) -> int:
         gap_pill_to_head = 40
         gap_head_to_sub = 30
     else:
-        top_y = 112
-        eyebrow_font = ImageFont.truetype(FONT_SEMIBOLD, 27)
-        headline_font = ImageFont.truetype(FONT_BOLD, 90)
-        subtitle_font = ImageFont.truetype(FONT_REGULAR, 42)
-        pill_pad_x, pill_pad_y = 32, 14
-        gap_pill_to_head = 36
-        gap_head_to_sub = 28
+        top_y = 102
+        eyebrow_font = ImageFont.truetype(FONT_SEMIBOLD, 25)
+        headline_font = ImageFont.truetype(FONT_BOLD, 82)
+        subtitle_font = ImageFont.truetype(FONT_REGULAR, 38)
+        pill_pad_x, pill_pad_y = 29, 13
+        gap_pill_to_head = 33
+        gap_head_to_sub = 25
 
     eyebrow = slide["eyebrow"]
     eb_box = draw.textbbox((0, 0), eyebrow, font=eyebrow_font)
@@ -362,17 +362,17 @@ def build_device_mockup(
 def render_iphone_set() -> None:
     out_dir = ROOT_DIR / "iPhone"
     out_dir.mkdir(parents=True, exist_ok=True)
-    W, H = 1320, 2868
+    W, H = 1206, 2622
 
     for slide, src_path in zip(SLIDES, IPHONE_SOURCES):
         canvas = make_gradient_bg(W, H, slide)
         header_bottom = draw_header(canvas, slide, is_ipad=False)
 
-        screen_w = 992
+        screen_w = 906
         screen_h = int(round(screen_w * (2000.0 / 921.0)))
-        bezel = 22
-        rim = 8
-        screen_radius = 114
+        bezel = 20
+        rim = 7
+        screen_radius = 104
 
         mockup, shadow_pad = build_device_mockup(
             src_path,
@@ -387,7 +387,7 @@ def render_iphone_set() -> None:
 
         outer_w = screen_w + (bezel + rim) * 2
         dev_x = (W - outer_w) // 2 - shadow_pad
-        dev_y = header_bottom + 76 - shadow_pad
+        dev_y = header_bottom + 70 - shadow_pad
         canvas.alpha_composite(mockup, (dev_x, dev_y))
 
         final = canvas.convert("RGB")

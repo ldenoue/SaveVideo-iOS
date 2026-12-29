@@ -2,9 +2,9 @@ import Foundation
 
 public enum AppGroupConfig {
     /// Update this identifier (and both .entitlements files) when signing with your Apple Developer Team.
-    public static let appGroupIdentifier = "group.com.savevideo.app"
-    public static let appBundleIdentifier = "com.savevideo.app"
-    public static let shareExtensionBundleIdentifier = "com.savevideo.app.share"
+    public static let appGroupIdentifier = "group.com.appblit.savevideo"
+    public static let appBundleIdentifier = "com.appblit.savevideo"
+    public static let shareExtensionBundleIdentifier = "com.appblit.savevideo.share"
     public static let urlScheme = "savevideo"
 
     public static var sharedDefaults: UserDefaults {
