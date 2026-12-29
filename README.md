@@ -1,39 +1,20 @@
 <p align="center">
-  <img src="SaveVideo/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="Save Video for X App Icon" width="110" />
+  <img src="AppStoreScreenshots/Promo/Header_5244x2950.png" alt="Save Video for X — Find it. Save it. Share it." width="100%" />
 </p>
 
 <h1 align="center">Save Video for X</h1>
 
 <p align="center">
-  <strong>Fast, private HD video downloader & offline player for iPhone and iPad.</strong><br />
-  Save videos from X in up to 1080p MP4 with one tap — no login, no ads, no tracking.
+  <strong>Find it. Save it. Share it.</strong><br />
+  Fast, private HD video downloader &amp; offline player for iPhone and iPad — up to 1080p MP4 with one tap, no login, no ads, no tracking.
 </p>
 
 <p align="center">
   <a href="#features">Features</a> •
   <a href="#how-to-use">How to Use</a> •
-  <a href="#screenshots">Screenshots</a> •
   <a href="#support">Support &amp; FAQ</a> •
   <a href="#privacy">Privacy Policy</a>
 </p>
-
----
-
-## Screenshots
-
-<table>
-  <tr>
-    <td align="center">
-      <img src="AppStoreScreenshots/iPhone/01_Save_Videos_from_X.png" alt="Save Videos from X" width="260" />
-    </td>
-    <td align="center">
-      <img src="AppStoreScreenshots/iPhone/02_Pick_Your_Quality.png" alt="Pick Your Quality" width="260" />
-    </td>
-    <td align="center">
-      <img src="AppStoreScreenshots/iPhone/03_Watch_and_Share.png" alt="Watch and Share Anywhere" width="260" />
-    </td>
-  </tr>
-</table>
 
 ---
 
